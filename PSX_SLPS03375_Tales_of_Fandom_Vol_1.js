@@ -7,31 +7,22 @@
 
 const { setHook, asPsxPtr } = require('./libSwanStation.js');
 
-const sjis = new TextDecoder('shift_jis');
 let lastText = '';
 
-function readShiftJis(ptr) {
-    if (ptr.isNull()) return '';
-    const bytes = [];
-    for (let i = 0; i < 1024; i++) {
-        const b = ptr.add(i).readU8();
-        if (b === 0) break;
-        bytes.push(b);
-    }
-    if (bytes.length === 0) return '';
-    return sjis
-        .decode(new Uint8Array(bytes))
+setHook({
+    0x80049e84: trans.send(handler, '200+'), // VRAM Shift-JIS text renderer
+});
+
+function handler() {
+    const address = this.context.a0(asPsxPtr);
+    if (address.isNull()) return null;
+
+    const text = address
+        .readShiftJisString()
         .replace(/^[ \u3000]+|[ \u3000]+$/gm, '')
         .trim();
+    if (!text || text === lastText) return null;
+    lastText = text;
+
+    return text;
 }
-
-const sendText = trans.send((s) => s, '200+');
-
-setHook({
-    0x80049e84() {
-        const text = readShiftJis(this.context.a0(asPsxPtr));
-        if (!text || text === lastText) return;
-        lastText = text;
-        sendText(text);
-    },
-});
